@@ -49,7 +49,7 @@ const cube = studio(renderer), room = environment(renderer, cube), all = new Set
 scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.isMeshStandardMaterial) all.add(m); });
 for (const m of all) m.envMap = room;
 mv.update({ steps: S0(), disp: S0(), wind: 0, reserve: .8, fork: 0, bal: 0, hammer: [0, 0], ring: [0, 0], now: 0 }); watch.updateMatrixWorld(true);
-const inside = interior(renderer, scene, cube, new THREE.Vector3(-2.6, 1.6, 3.05), [cs.L.glass, cs.L.grounds, cs.L.hands, cs.L.strap, cs.L.caseback, mv.L.motion]);
+const inside = await interior(renderer, scene, cube, new THREE.Vector3(-2.6, 1.6, 3.05), [cs.L.glass, cs.L.grounds, cs.L.hands, cs.L.strap, cs.L.caseback, mv.L.motion]);
 const INNER = ['main', 'bridge', 'edge', 'gilt', 'giltEdge', 'blued', 'ruby', 'spring', 'hair', 'black', 'ruth', 'hand', 'steel'].map(k => M[k]);
 const reflect = map => { if (INNER[0].envMap !== map) for (const m of INNER) m.envMap = map; }; reflect(inside);
 

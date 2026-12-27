@@ -73,9 +73,12 @@ export function studio(renderer) {
 const filtered = (renderer, cube) => { const p = new THREE.PMREMGenerator(renderer), t = p.fromCubemap(cube).texture; p.dispose(); return t; };
 export const environment = filtered;
 // What the movement really sees: dial ring, bezel wall, its own wheels, and the studio through the crystal
-export function interior(renderer, scene, cube, at, hide) {
+export async function interior(renderer, scene, cube, at, hide) {
   const was = hide.map(o => o.visible); hide.forEach(o => o.visible = false); scene.background = cube;
-  const rt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType }), cam = new THREE.CubeCamera(.05, 400, rt); cam.position.copy(at); cam.update(renderer, scene);
+  const rt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType }), cam = new THREE.CubeCamera(.05, 400, rt); cam.position.copy(at);
+  // every finish needs one program for this capture and one for the screen: start them all together, so they compile side by side
+  renderer.compile(scene, cam.children[0]); renderer.setRenderTarget(rt, 0); const ready = renderer.compileAsync(scene, cam.children[0]); renderer.setRenderTarget(null); await ready.catch(() => {});
+  cam.update(renderer, scene);
   scene.background = null; hide.forEach((o, i) => o.visible = was[i]);
   const t = filtered(renderer, rt.texture); rt.dispose(); return t;
 }

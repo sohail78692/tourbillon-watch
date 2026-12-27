@@ -1,0 +1,26 @@
+// node src/test.mjs [site|file|page|live]  ->  drives the watch in Brave (blank profile) and checks that everything works
+import puppeteer from 'puppeteer-core'; import { createServer } from 'http'; import { existsSync, readFileSync, mkdirSync } from 'fs'; import { resolve } from 'path'; import { pathToFileURL } from 'url';
+const mode = process.argv[2] || 'site', type = { html: 'text/html; charset=utf-8', js: 'text/javascript', woff2: 'font/woff2', txt: 'text/plain' }; mkdirSync('.shots', { recursive: true });
+const server = createServer((q, r) => { const p = q.url.split('?')[0], f = 'dist' + (p === '/' ? '/index.html' : p); if (!existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': type[f.split('.').pop()] || 'text/plain' }); r.end(readFileSync(f)); }).listen(0); await new Promise(r => server.on('listening', r));
+const base = `http://localhost:${server.address().port}/`, url = { site: base, page: base + '?page', file: pathToFileURL(resolve('tourbillon-watch.html')).href, live: process.env.LH_URL }[mode];
+const exe = ['C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(p => existsSync(p));
+const b = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || exe, headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'], protocolTimeout: 60000 }), p = await b.newPage(), out = { mode, problems: [] }, z = ms => new Promise(r => setTimeout(r, ms));
+p.on('console', m => { if (['error', 'warn', 'warning'].includes(m.type())) out.problems.push(m.text().slice(0, 300)); }); p.on('pageerror', e => out.problems.push('page: ' + String(e).slice(0, 300))); p.on('requestfailed', q => out.problems.push('failed: ' + q.url().slice(0, 120)));
+await p.setViewport({ width: 1360, height: 860 }); const t0 = Date.now(); await p.goto(url, { waitUntil: 'domcontentloaded' });
+const T = id => p.$eval('#' + id, e => e.textContent), shot = n => p.screenshot({ path: `.shots/${mode}-${n}.png` }), err = async () => { const [t, d] = await p.evaluate(() => { const d = new Date(); return [document.getElementById('time').textContent, d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()]; }); return t.split(':').reduce((a, c) => a * 60 + +c, 0) - d; };
+try {
+  await p.waitForSelector('body.ready', { timeout: 40000 }); out.ready_ms = Date.now() - t0; await z(1800); out.clockError = await err(); await shot('front');
+  const hold = async (id, ms) => { const r = await (await p.$('#' + id)).boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await z(ms); await p.mouse.up(); await z(250); };
+  let a = await T('res'); await hold('wind', 1000); out.wind = [a, await T('res')];
+  await p.click('#pull'); await z(700); a = await T('time'); await z(1200); out.crownStops = a === await T('time'); await hold('fwd', 700); out.set = [a, await T('time')]; await p.click('#pull'); await z(400); await p.click('#now'); await z(2300); out.afterSync = await err();
+  await p.click('#chime'); await z(400); out.chime = [await T('time'), await T('say'), await T('chime')]; await p.click('#chime'); await z(200); out.chimeStop = await T('chime');
+  await p.click('#tick'); await z(600); await p.click('#tick'); const secs = async () => (await T('time')).split(':').reduce((x, c) => x * 60 + +c, 0);
+  await p.click('#s-fast'); a = await secs(); await z(2000); out.fast_s_per_2s = await secs() - a; await p.click('#s-slow'); a = await secs(); await z(2000); out.slow_s_per_2s = await secs() - a; await p.click('#now'); await z(2000); out.afterSync2 = await err();
+  await p.click('#m-rg'); await z(300); await p.mouse.move(400, 300); await p.mouse.down(); await p.mouse.move(620, 340, { steps: 8 }); await p.mouse.up(); await z(900); await shot('dragged-rose'); await p.click('#m-pt');
+  await p.click('#v-front'); await z(2200); await p.mouse.move(958, 365); await z(200); out.crownCursor = await p.$eval('#stage', s => s.style.cursor); await p.mouse.down(); await p.mouse.up(); await z(300); out.crownClick = await T('pull'); await p.mouse.down(); await p.mouse.up(); await z(300); out.crownClick2 = await T('pull');
+  for (const v of ['cage', 'back', 'strap']) { await p.click('#v-' + v); await z(2300); await shot(v); }
+  await p.$eval('#apart', e => { e.value = 1; e.dispatchEvent(new Event('input')); }); await z(2600); out.tags = await p.evaluate(() => [document.getElementById('tags').style.opacity, [...document.querySelectorAll('#tags span')].filter(s => s.style.display !== 'none').length]); await shot('apart');
+  if (mode === 'page') out.gears = JSON.parse(await p.evaluate(`(async()=>{__watch.renderer.setAnimationLoop(null);${readFileSync('src/check.js', 'utf8')}})()`));
+  if (mode !== 'page') { await p.setViewport({ width: 375, height: 812, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }); await z(500); await p.waitForSelector('body.ready', { timeout: 40000 }); await z(1500); await shot('phone'); out.sideways = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); }
+} catch (e) { out.problems.push('test: ' + e.message); await shot('failed').catch(() => {}); }
+console.log(JSON.stringify(out)); await Promise.race([b.close(), z(4000)]); process.exit(0);

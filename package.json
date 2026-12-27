@@ -1,0 +1,22 @@
+{
+  "name": "tourbillon-watch",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A luxury mechanical watch in 3D, made entirely in code",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "npx --yes http-server dist -p 8123 -c-1",
+    "test": "node src/test.mjs site",
+    "lighthouse": "node src/lighthouse.mjs"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "chrome-launcher": "^1.2.3",
+    "esbuild": "^0.28.2",
+    "lighthouse": "^13.9.1",
+    "puppeteer-core": "^26.3.0"
+  }
+}
